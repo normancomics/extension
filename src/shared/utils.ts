@@ -55,3 +55,10 @@ export function whenNetwork(mode: NetworkModes) {
 export function isEmptyArray(data: unknown[]) {
   return data.length === 0;
 }
+
+export function reverseBytes(bytes: Buffer): Buffer;
+export function reverseBytes(bytes: Uint8Array): Uint8Array;
+export function reverseBytes(bytes: Buffer | Uint8Array) {
+  if (Buffer.isBuffer(bytes)) return Buffer.from(bytes).reverse();
+  return new Uint8Array(bytes.slice().reverse());
+}
