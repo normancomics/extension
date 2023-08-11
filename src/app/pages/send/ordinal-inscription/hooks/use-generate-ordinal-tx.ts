@@ -1,4 +1,5 @@
 import * as btc from '@scure/btc-signer';
+import { bytesToHex } from '@stacks/common';
 import { AddressType, getAddressInfo } from 'bitcoin-address-validation';
 
 import { logger } from '@shared/logger';
@@ -13,8 +14,8 @@ import { useCurrentAccountTaprootSigner } from '@app/store/accounts/blockchain/b
 
 import { selectInscriptionTransferCoins } from '../coinselect/select-inscription-coins';
 
-export function useGenerateSignedOrdinalTx(inscriptionUtxo: TaprootUtxo | NativeSegwitUtxo) {
-  const createTapRootSigner = useCurrentAccountTaprootSigner();
+export function useGenerateUnsignedOrdinalTx(trInput: TaprootUtxo) {
+  const createTaprootSigner = useCurrentAccountTaprootSigner();
   const createNativeSegwitSigner = useCurrentAccountNativeSegwitSigner();
   const networkMode = useBitcoinScureLibNetworkConfig();
   const { data: nativeSegwitUtxos } = useCurrentNativeSegwitUtxos();
@@ -28,8 +29,8 @@ export function useGenerateSignedOrdinalTx(inscriptionUtxo: TaprootUtxo | Native
   }
 
   function formTrOrdinalTx(values: OrdinalSendFormValues) {
-    const inscriptionInput = inscriptionUtxo as TaprootUtxo;
-    const trSigner = createTapRootSigner?.(inscriptionInput.addressIndex);
+    const inscriptionInput = trInput;
+    const trSigner = createTaprootSigner?.(inscriptionInput.addressIndex);
     const nativeSegwitSigner = createNativeSegwitSigner?.(0);
 
     if (!trSigner || !nativeSegwitSigner || !nativeSegwitUtxos || !values.feeRate) return;
@@ -51,13 +52,13 @@ export function useGenerateSignedOrdinalTx(inscriptionUtxo: TaprootUtxo | Native
 
       // Inscription input
       tx.addInput({
-        txid: inscriptionUtxo.txid,
-        index: inscriptionUtxo.vout,
+        txid: trInput.txid,
+        index: trInput.vout,
         tapInternalKey: trSigner.payment.tapInternalKey,
         sequence: 0,
         witnessUtxo: {
           script: trSigner.payment.script,
-          amount: BigInt(inscriptionUtxo.value),
+          amount: BigInt(trInput.value),
         },
       });
 
@@ -87,7 +88,10 @@ export function useGenerateSignedOrdinalTx(inscriptionUtxo: TaprootUtxo | Native
       // }
 
       // tx.finalize();
-      return { hex: tx.hex };
+
+      tx.toPSBT();
+
+      return { hex: bytesToHex(tx.toPSBT()) };
     } catch (e) {
       logger.error('Unable to sign transaction');
       return null;
@@ -112,7 +116,7 @@ export function useGenerateSignedOrdinalTx(inscriptionUtxo: TaprootUtxo | Native
       const tx = new btc.Transaction();
 
       // Fee-covering Native Segwit inputs
-      [inscriptionUtxo, ...inputs].forEach(input =>
+      [trInput, ...inputs].forEach(input =>
         tx.addInput({
           txid: input.txid,
           index: input.vout,
@@ -125,7 +129,7 @@ export function useGenerateSignedOrdinalTx(inscriptionUtxo: TaprootUtxo | Native
       );
 
       // Inscription output
-      tx.addOutputAddress(values.recipient, BigInt(inscriptionUtxo.value), networkMode);
+      tx.addOutputAddress(values.recipient, BigInt(trInput.value), networkMode);
 
       // Recipient and change outputs
       outputs.forEach(output => {
